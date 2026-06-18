@@ -1,0 +1,34 @@
+server:
+  port: ${PORT:8080}
+
+spring:
+  application:
+    name: telegram-dev-bot
+  task:
+    execution:
+      pool:
+        core-size: 4
+        max-size: 10
+
+bot:
+  # Telegram
+  telegram-token: ${TELEGRAM_TOKEN}
+  allowed-chat-id: ${ALLOWED_CHAT_ID}
+
+  # Claude
+  claude-api-key: ${CLAUDE_API_KEY}
+  claude-model: ${CLAUDE_MODEL:claude-sonnet-4-6}
+
+  # GitHub
+  github-token: ${GITHUB_TOKEN}
+  backend-repo: ${BACKEND_REPO}        # e.g. myuser/my-backend
+  frontend-repo: ${FRONTEND_REPO}      # e.g. myuser/my-frontend
+  default-branch: ${DEFAULT_BRANCH:main}
+
+  # Webhook (leave empty for local long-polling)
+  webhook-url: ${WEBHOOK_URL:}
+
+logging:
+  level:
+    com.devbot: INFO
+    org.springframework.web: WARN
