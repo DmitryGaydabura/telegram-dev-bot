@@ -3,21 +3,16 @@ package com.devbot.telegram;
 import com.devbot.config.BotConfig;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.scheduling.annotation.Async;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/**
- * Supports two modes:
- * - Webhook (production on Railway): Telegram POSTs updates to /webhook/{token}
- * - Long polling (local dev): polls getUpdates in a background thread
- */
 @Slf4j
 @RestController
 @RequiredArgsConstructor
@@ -30,26 +25,24 @@ public class BotController {
 
     private final AtomicBoolean polling = new AtomicBoolean(false);
 
-    @PostConstruct
-    public void init() {
+    @EventListener(ApplicationReadyEvent.class)
+    public void onReady() {
         if (config.getWebhookUrl() != null && !config.getWebhookUrl().isBlank()) {
-            // Webhook mode
             String webhookUrl = config.getWebhookUrl() + "/webhook/" + config.getTelegramToken();
             telegram.setWebhook(webhookUrl);
-            log.info("Webhook set to: {}", webhookUrl);
+            log.info("Webhook mode: {}", webhookUrl);
         } else {
-            // Long polling mode
             telegram.deleteWebhook();
-            log.info("Starting long polling...");
-            startPolling();
+            log.info("Long polling mode started");
+            Thread pollingThread = new Thread(this::runPollingLoop, "tg-polling");
+            pollingThread.setDaemon(true);
+            pollingThread.start();
         }
     }
 
-    // ─── Webhook endpoint ─────────────────────────────────────────────────────
-
     @PostMapping("/webhook/{token}")
     public Map<String, String> webhook(@PathVariable String token,
-                                        @RequestBody JsonNode update) {
+                                       @RequestBody JsonNode update) {
         if (!config.getTelegramToken().equals(token)) {
             return Map.of("error", "forbidden");
         }
@@ -61,18 +54,13 @@ public class BotController {
         return Map.of("ok", "true");
     }
 
-    // ─── Health check ─────────────────────────────────────────────────────────
-
     @GetMapping("/health")
     public Map<String, String> health() {
         return Map.of("status", "ok", "mode",
                 config.getWebhookUrl() != null ? "webhook" : "polling");
     }
 
-    // ─── Long polling ─────────────────────────────────────────────────────────
-
-    @Async
-    public void startPolling() {
+    private void runPollingLoop() {
         polling.set(true);
         long offset = 0;
 
